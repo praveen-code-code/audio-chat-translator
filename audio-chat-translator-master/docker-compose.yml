@@ -1,0 +1,19 @@
+version: '3.8'
+
+services:
+  audio-chat-translator:
+    build: .
+    ports:
+      - "8000:8000"
+    volumes:
+      - ./media:/app/media
+      - ./staticfiles:/app/staticfiles
+      - ./data:/app/data
+    environment:
+      - DEBUG=True
+      - SECRET_KEY=django-insecure-)rzn!(e5_ex@pv@%mh(@^m!i_ve#dxa0qt7#(6v3qb*+1#cudi
+      - ALLOWED_HOSTS=localhost,127.0.0.1,0.0.0.0
+      - DATABASE_NAME=/app/data/db.sqlite3
+    restart: unless-stopped
+    stdin_open: true
+    tty: true

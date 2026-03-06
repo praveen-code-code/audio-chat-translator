@@ -1,0 +1,548 @@
+{% extends 'chat/base.html' %}
+
+{% block title %}Dashboard - Audio Chat Translator{% endblock %}
+
+{% block content %}
+<div class="row">
+    <!-- Sidebar -->
+    <div class="col-md-4 col-lg-3">
+        <div class="card border-0 shadow-sm mb-4">
+            <div class="card-body">
+                <h5 class="card-title mb-3">
+                    <i class="fas fa-users me-2"></i>Users
+                </h5>
+                <div class="list-group" id="users-list">
+                    <div class="text-center py-3">
+                        <div class="spinner-border spinner-border-sm text-primary" role="status">
+                            <span class="visually-hidden">Loading...</span>
+                        </div>
+                    </div>
+                </div>
+            </div>
+        </div>
+
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h6 class="card-subtitle mb-2 text-muted">Your Profile</h6>
+                <p class="mb-1">
+                    <strong>Language:</strong> 
+                    <span class="badge bg-primary">{{ user_profile.get_preferred_language_display }}</span>
+                </p>
+                <a href="{% url 'profile' %}" class="btn btn-sm btn-outline-primary mt-2">
+                    <i class="fas fa-edit me-1"></i>Edit Profile
+                </a>
+            </div>
+        </div>
+    </div>
+
+    <!-- Main Chat Area -->
+    <div class="col-md-8 col-lg-9">
+        <div class="card border-0 shadow-sm h-100">
+            <div class="card-header bg-white border-0 pt-4">
+                <div class="row align-items-center">
+                    <div class="col">
+                        <h4 class="mb-0">
+                            <i class="fas fa-comments me-2"></i>
+                            <span id="chat-title">Select a user to start chatting</span>
+                        </h4>
+                    </div>
+                    <div class="col-auto">
+                        <button class="btn btn-outline-secondary btn-sm" id="refresh-messages">
+                            <i class="fas fa-sync-alt"></i>
+                        </button>
+                    </div>
+                </div>
+            </div>
+
+            <div class="card-body p-0">
+                <!-- Messages Area -->
+                <div class="messages-container" id="messages-container" style="height: 400px; overflow-y: auto;">
+                    <div class="text-center py-5 text-muted">
+                        <i class="fas fa-comments fa-3x mb-3"></i>
+                        <p>Select a user to start chatting</p>
+                    </div>
+                </div>
+
+                <!-- Audio Input Area -->
+                <div class="border-top p-3" id="audio-input-area" style="display: none;">
+                    <div class="row align-items-center">
+                        <div class="col">
+                            <div class="input-group">
+                                <input type="file" id="audio-file" accept="audio/*" class="form-control" style="display: none;">
+                                <button class="btn btn-outline-primary" type="button" id="select-file-btn">
+                                    <i class="fas fa-file-audio me-1"></i>Select Audio
+                                </button>
+                                <button class="btn btn-danger" type="button" id="record-btn">
+                                    <i class="fas fa-microphone me-1"></i>Record
+                                </button>
+                                <button class="btn btn-success" type="button" id="send-btn" disabled>
+                                    <i class="fas fa-paper-plane me-1"></i>Send
+                                </button>
+                            </div>
+                            <div class="mt-2">
+                                <small class="text-muted" id="selected-file-name">No file selected</small>
+                            </div>
+                        </div>
+                    </div>
+
+                    <!-- Recording Indicator -->
+                    <div class="alert alert-danger mt-3" id="recording-indicator" style="display: none;">
+                        <i class="fas fa-circle text-danger me-2"></i>
+                        <strong>Recording...</strong> <span id="recording-time">00:00</span>
+                        <button class="btn btn-sm btn-outline-danger float-end" id="stop-record-btn">
+                            <i class="fas fa-stop me-1"></i>Stop
+                        </button>
+                    </div>
+
+                    <!-- Upload Progress -->
+                    <div class="progress mt-3" id="upload-progress" style="display: none;">
+                        <div class="progress-bar" role="progressbar" style="width: 0%"></div>
+                    </div>
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+
+<!-- Recent Messages -->
+<div class="row mt-4">
+    <div class="col-12">
+        <div class="card border-0 shadow-sm">
+            <div class="card-body">
+                <h5 class="card-title">
+                    <i class="fas fa-history me-2"></i>Recent Messages
+                </h5>
+                <div class="row" id="recent-messages">
+                    {% for message in recent_messages %}
+                    <div class="col-md-6 mb-3">
+                        <div class="card border">
+                            <div class="card-body py-2">
+                                <div class="d-flex justify-content-between align-items-center">
+                                    <div>
+                                        <strong>{{ message.sender.username }}</strong>
+                                        <small class="text-muted">→ {{ message.receiver.username }}</small>
+                                    </div>
+                                    <small class="text-muted">{{ message.created_at|date:"H:i" }}</small>
+                                </div>
+                                {% if message.transcribed_text %}
+                                <p class="mb-0 mt-1">{{ message.transcribed_text|truncatechars:50 }}</p>
+                                {% endif %}
+                            </div>
+                        </div>
+                    </div>
+                    {% endfor %}
+                </div>
+            </div>
+        </div>
+    </div>
+</div>
+{% endblock %}
+
+{% block extra_css %}
+<style>
+.messages-container {
+    background: #f8f9fa;
+    padding: 20px;
+}
+
+.message {
+    margin-bottom: 15px;
+    max-width: 70%;
+}
+
+.message.sent {
+    margin-left: auto;
+}
+
+.message-bubble {
+    padding: 12px 16px;
+    border-radius: 18px;
+    box-shadow: 0 1px 2px rgba(0,0,0,0.1);
+}
+
+.message.sent .message-bubble {
+    background: linear-gradient(135deg, #667eea 0%, #764ba2 100%);
+    color: white;
+}
+
+.message.received .message-bubble {
+    background: white;
+    border: 1px solid #e9ecef;
+}
+
+.message-info {
+    font-size: 0.75rem;
+    margin-top: 4px;
+}
+
+.audio-player {
+    margin-top: 8px;
+}
+
+.user-item {
+    cursor: pointer;
+    transition: background-color 0.2s;
+}
+
+.user-item:hover {
+    background-color: #f8f9fa;
+}
+
+.user-item.active {
+    background-color: #e3f2fd;
+    border-left: 3px solid #2196f3;
+}
+
+.list-group-item {
+    border: none;
+    border-bottom: 1px solid #dee2e6;
+}
+
+.list-group-item:last-child {
+    border-bottom: none;
+}
+</style>
+{% endblock %}
+
+{% block extra_js %}
+<script>
+let currentUserId = null;
+let mediaRecorder = null;
+let audioChunks = [];
+
+document.addEventListener('DOMContentLoaded', function() {
+    loadUsers();
+    setupEventListeners();
+});
+
+function setupEventListeners() {
+    const selectFileBtn = document.getElementById('select-file-btn');
+    const audioFile = document.getElementById('audio-file');
+    const recordBtn = document.getElementById('record-btn');
+    const stopRecordBtn = document.getElementById('stop-record-btn');
+    const stopRecordingBtn = document.getElementById('stop-recording-btn');
+    const sendBtn = document.getElementById('send-btn');
+    const refreshMessages = document.getElementById('refresh-messages');
+    
+    if (selectFileBtn) {
+        selectFileBtn.addEventListener('click', function() {
+            if (audioFile) {
+                audioFile.click();
+            }
+        });
+    }
+    
+    if (audioFile) {
+        audioFile.addEventListener('change', function(e) {
+            const file = e.target.files[0];
+            if (file) {
+                const selectedFileName = document.getElementById('selected-file-name');
+                if (selectedFileName) {
+                    selectedFileName.textContent = file.name;
+                }
+                if (sendBtn) {
+                    sendBtn.disabled = false;
+                }
+            }
+        });
+    }
+
+    if (recordBtn) {
+        recordBtn.addEventListener('click', startRecording);
+    }
+    
+    if (stopRecordBtn) {
+        stopRecordBtn.addEventListener('click', stopRecording);
+    }
+    
+    if (stopRecordingBtn) {
+        stopRecordingBtn.addEventListener('click', stopRecording);
+    }
+    
+    if (sendBtn) {
+        sendBtn.addEventListener('click', sendAudio);
+    }
+    
+    if (refreshMessages) {
+        refreshMessages.addEventListener('click', function() {
+            if (currentUserId) {
+                loadMessages(currentUserId);
+            }
+        });
+    }
+}
+
+async function loadUsers() {
+    try {
+        const response = await fetch('/api/users/');
+        const users = await response.json();
+        
+        const usersList = document.getElementById('users-list');
+        usersList.innerHTML = '';
+        
+        users.forEach(user => {
+            const userItem = document.createElement('div');
+            userItem.className = 'list-group-item user-item';
+            userItem.innerHTML = `
+                <div class="d-flex justify-content-between align-items-center">
+                    <div>
+                        <strong>${user.username}</strong>
+                        <br>
+                        <small class="text-muted">${user.language_display}</small>
+                    </div>
+                    <span class="badge bg-primary">${user.preferred_language.toUpperCase()}</span>
+                </div>
+            `;
+            userItem.addEventListener('click', () => selectUser(user));
+            usersList.appendChild(userItem);
+        });
+    } catch (error) {
+        console.error('Error loading users:', error);
+    }
+}
+
+function selectUser(user) {
+    currentUserId = user.id;
+    
+    // Update UI
+    document.querySelectorAll('.user-item').forEach(item => {
+        item.classList.remove('active');
+    });
+    event.currentTarget.classList.add('active');
+    
+    document.getElementById('chat-title').textContent = `Chat with ${user.username}`;
+    document.getElementById('audio-input-area').style.display = 'block';
+    
+    loadMessages(user.id);
+}
+
+async function loadMessages(userId) {
+    try {
+        const response = await fetch(`/api/messages/${userId}/`);
+        const messages = await response.json();
+        
+        const container = document.getElementById('messages-container');
+        container.innerHTML = '';
+        
+        messages.forEach(message => {
+            const messageEl = createMessageElement(message);
+            container.appendChild(messageEl);
+        });
+        
+        container.scrollTop = container.scrollHeight;
+    } catch (error) {
+        console.error('Error loading messages:', error);
+    }
+}
+
+function createMessageElement(message) {
+    const isSent = message.sender === '{{ user.username }}';
+    const messageDiv = document.createElement('div');
+    messageDiv.className = `message ${isSent ? 'sent' : 'received'}`;
+    
+    let audioHtml = '';
+    if (message.translated_audio_url) {
+        audioHtml = `
+            <audio controls class="audio-player">
+                <source src="${message.translated_audio_url}" type="audio/mpeg">
+                Your browser does not support the audio element.
+            </audio>
+        `;
+    } else if (message.original_audio_url) {
+        audioHtml = `
+            <audio controls class="audio-player">
+                <source src="${message.original_audio_url}" type="audio/mpeg">
+                Your browser does not support the audio element.
+            </audio>
+        `;
+    }
+    
+    messageDiv.innerHTML = `
+        <div class="message-bubble">
+            ${message.translated_text || message.transcribed_text || 'Processing...'}
+            ${audioHtml}
+        </div>
+        <div class="message-info text-muted">
+            ${new Date(message.created_at).toLocaleTimeString()}
+            ${!message.is_processed ? '<i class="fas fa-clock ms-1"></i>' : ''}
+        </div>
+    `;
+    
+    return messageDiv;
+}
+
+async function startRecording() {
+    try {
+        console.log('Starting recording...');
+        
+        // Check if MediaRecorder is supported
+        if (!navigator.mediaDevices || !navigator.mediaDevices.getUserMedia) {
+            throw new Error('MediaDevices API not supported in this browser');
+        }
+        
+        // Get elements with simple IDs
+        const recordBtn = document.getElementById('record-btn');
+        const recordingModal = document.getElementById('recording-modal');
+        const recordingTimer = document.getElementById('recording-timer');
+        
+        console.log('Elements found:');
+        console.log('record-btn:', recordBtn);
+        console.log('recording-modal:', recordingModal);
+        console.log('recording-timer:', recordingTimer);
+        
+        if (!recordingModal) {
+            throw new Error('recording-modal not found');
+        }
+        if (!recordingTimer) {
+            throw new Error('recording-timer not found');
+        }
+        
+        console.log('Requesting microphone access...');
+        const stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        console.log('Microphone access granted');
+        
+        mediaRecorder = new MediaRecorder(stream);
+        audioChunks = [];
+        
+        mediaRecorder.ondataavailable = event => {
+            console.log('Audio data available');
+            audioChunks.push(event.data);
+        };
+        
+        mediaRecorder.onstop = () => {
+            console.log('Recording stopped');
+            const audioBlob = new Blob(audioChunks, { type: 'audio/wav' });
+            const audioFile = new File([audioBlob], 'recording.wav', { type: 'audio/wav' });
+            
+            const selectedFileName = document.getElementById('selected-file-name');
+            const sendBtn = document.getElementById('send-btn');
+            
+            if (selectedFileName) {
+                selectedFileName.textContent = 'Recording.wav';
+            }
+            if (sendBtn) {
+                sendBtn.disabled = false;
+            }
+        };
+        
+        mediaRecorder.start();
+        console.log('Recording started');
+        
+        // Show modal and hide record button
+        if (recordBtn) {
+            recordBtn.style.display = 'none';
+        }
+        recordingModal.style.display = 'flex';
+        
+        // Start timer
+        let seconds = 0;
+        const timer = setInterval(() => {
+            seconds++;
+            const mins = Math.floor(seconds / 60);
+            const secs = seconds % 60;
+            recordingTimer.textContent = 
+                `${mins.toString().padStart(2, '0')}:${secs.toString().padStart(2, '0')}`;
+        }, 1000);
+        
+        mediaRecorder.timer = timer;
+        
+    } catch (error) {
+        console.error('Error starting recording:', error);
+        alert(`Could not access microphone: ${error.message}. Please check permissions and try again.`);
+    }
+}
+
+function stopRecording() {
+    console.log('Stopping recording...');
+    if (mediaRecorder && mediaRecorder.state !== 'inactive') {
+        mediaRecorder.stop();
+        mediaRecorder.stream.getTracks().forEach(track => track.stop());
+        clearInterval(mediaRecorder.timer);
+        
+        const recordBtn = document.getElementById('record-btn');
+        const recordingModal = document.getElementById('recording-modal');
+        
+        if (recordBtn) {
+            recordBtn.style.display = 'inline-block';
+        }
+        if (recordingModal) {
+            recordingModal.style.display = 'none';
+        }
+    }
+}
+
+async function sendAudio() {
+    if (!currentUserId) {
+        alert('Please select a user to chat with');
+        return;
+    }
+    
+    const fileInput = document.getElementById('audio-file');
+    let audioFile = fileInput.files[0];
+    
+    if (!audioFile && audioChunks.length > 0) {
+        audioFile = new Blob(audioChunks, { type: 'audio/wav' });
+    }
+    
+    if (!audioFile) {
+        alert('Please select or record an audio file');
+        return;
+    }
+    
+    const formData = new FormData();
+    formData.append('audio', audioFile);
+    formData.append('receiver_id', currentUserId);
+    
+    const progressDiv = document.getElementById('upload-progress');
+    const progressBar = progressDiv.querySelector('.progress-bar');
+    progressDiv.style.display = 'block';
+    
+    try {
+        const response = await fetch('/api/upload-audio/', {
+            method: 'POST',
+            body: formData,
+            headers: {
+                'X-CSRFToken': getCookie('csrftoken')
+            }
+        });
+        
+        if (response.ok) {
+            const result = await response.json();
+            
+            // Reset form
+            fileInput.value = '';
+            document.getElementById('selected-file-name').textContent = 'No file selected';
+            document.getElementById('send-btn').disabled = true;
+            audioChunks = [];
+            
+            // Reload messages
+            loadMessages(currentUserId);
+            
+        } else {
+            const error = await response.json();
+            alert('Error: ' + error.error);
+        }
+    } catch (error) {
+        console.error('Error sending audio:', error);
+        alert('Error sending audio message');
+    } finally {
+        progressDiv.style.display = 'none';
+    }
+}
+
+function getCookie(name) {
+    let cookieValue = null;
+    if (document.cookie && document.cookie !== '') {
+        const cookies = document.cookie.split(';');
+        for (let i = 0; i < cookies.length; i++) {
+            const cookie = cookies[i].trim();
+            if (cookie.substring(0, name.length + 1) === (name + '=')) {
+                cookieValue = decodeURIComponent(cookie.substring(name.length + 1));
+                break;
+            }
+        }
+    }
+    return cookieValue;
+}
+</script>
+{% endblock %}
